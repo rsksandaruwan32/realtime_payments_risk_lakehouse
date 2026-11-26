@@ -1,0 +1,23 @@
+name: payments_risk_lakehouse
+version: "1.0.0"
+config-version: 2
+
+profile: payments_risk_lakehouse
+
+model-paths: ["models"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+analysis-paths: ["analyses"]
+
+target-path: "target"
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  payments_risk_lakehouse:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

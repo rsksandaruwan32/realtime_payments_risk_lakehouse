@@ -1,0 +1,7 @@
+payments_risk_lakehouse:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "../data/warehouse/payments.duckdb"
+      threads: 4
