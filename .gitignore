@@ -1,7 +1,27 @@
-.venv/
-data/
+# Python
 __pycache__/
-.env
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Data and warehouse
+data/
+*.duckdb
+*.duckdb.wal
+
+# dbt
 dbt/target/
 dbt/logs/
-.pytest_cache/
+dbt/dbt_packages/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Kafka/Docker local state
+docker-compose.override.yml

@@ -28,7 +28,8 @@ def build_transaction() -> dict:
     # Normally, transactions are small and local.
     amount = Decimal(str(round(random.uniform(5, 250), 2)))
     country = "NO"
-    device_id = f"dev_{random.randint(1000, 1099)}"
+    account_number = random.randint(100, 149)
+    device_id = f"dev_{account_number}_{random.randint(1, 2)}"
 
     # Inject realistic fraud-like patterns.
     scenario = random.random()
@@ -51,7 +52,7 @@ def build_transaction() -> dict:
         "occurred_at": now.isoformat(),
         "ingested_at": now.isoformat(),
         "transaction_id": f"txn_{random.randint(100000, 999999)}",
-        "account_id": f"acc_{random.randint(100, 149)}",
+        "account_id": f"acc_{account_number}",
         "merchant_id": merchant_id,
         "merchant_category": merchant_category,
         "amount": str(amount),

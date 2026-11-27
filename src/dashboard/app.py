@@ -1,15 +1,10 @@
-from datetime import datetime, timedelta
-
 import sys
+import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-import time
-
-
-
-import duckdb
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -19,6 +14,8 @@ from src.streaming.lakehouse_writer import (
     get_duckdb_connection,
     read_delta_transactions,
 )
+
+REFRESH_SECONDS = 5
 
 st.set_page_config(
     page_title="Real-Time Payments Risk Lakehouse",
@@ -33,9 +30,17 @@ st.caption(
 )
 
 
-@st.cache_data(ttl=5)
+def refresh_later() -> None:
+    time.sleep(REFRESH_SECONDS)
+    st.rerun()
+
+
+@st.cache_data(ttl=REFRESH_SECONDS)
 def load_transactions() -> pd.DataFrame:
-    records = read_delta_transactions(limit=5000)
+    try:
+        records = read_delta_transactions(limit=5000)
+    except Exception:
+        return pd.DataFrame()
 
     if not records:
         return pd.DataFrame()
@@ -43,31 +48,36 @@ def load_transactions() -> pd.DataFrame:
     return pd.DataFrame(records)
 
 
-@st.cache_data(ttl=5)
+@st.cache_data(ttl=REFRESH_SECONDS)
 def load_alerts() -> pd.DataFrame:
     if not settings.duckdb_path.exists():
         return pd.DataFrame()
 
-    connection = get_duckdb_connection(read_only=True)
+    try:
+        connection = get_duckdb_connection(read_only=True)
+    except Exception:
+        return pd.DataFrame()
 
-    dataframe = connection.execute(
-        """
-        SELECT
-            alert_id,
-            account_id,
-            transaction_id,
-            rule,
-            severity,
-            detected_at,
-            alert_details
-        FROM bronze_risk_alerts
-        ORDER BY detected_at DESC
-        LIMIT 500
-        """
-    ).fetchdf()
-
-    connection.close()
-    return dataframe
+    try:
+        return connection.execute(
+            """
+            SELECT
+                alert_id,
+                account_id,
+                transaction_id,
+                rule,
+                severity,
+                detected_at,
+                alert_details
+            FROM bronze_risk_alerts
+            ORDER BY detected_at DESC
+            LIMIT 500
+            """
+        ).fetchdf()
+    except Exception:
+        return pd.DataFrame()
+    finally:
+        connection.close()
 
 
 transactions = load_transactions()
@@ -75,39 +85,30 @@ alerts = load_alerts()
 
 if transactions.empty:
     st.warning(
-        "No transactions yet. Start the producer and consumer, then refresh."
+        "No transactions yet. Start the producer and consumer. "
+        f"This page refreshes every {REFRESH_SECONDS} seconds."
     )
+    refresh_later()
     st.stop()
 
 transactions["occurred_at"] = pd.to_datetime(transactions["occurred_at"])
 transactions["amount"] = pd.to_numeric(transactions["amount"])
+transactions = transactions.sort_values("occurred_at").reset_index(drop=True)
 
 latest_time = transactions["occurred_at"].max()
 last_5_minutes = latest_time - timedelta(minutes=5)
 
-recent = transactions[transactions["occurred_at"] >= last_5_minutes]
+recent = transactions[transactions["occurred_at"] >= last_5_minutes].copy()
 
 col1, col2, col3, col4 = st.columns(4)
 
-col1.metric(
-    "Transactions stored",
-    value=len(transactions),
-)
-
-col2.metric(
-    "Transactions last 5 min",
-    value=len(recent),
-)
-
+col1.metric("Transactions stored", value=len(transactions))
+col2.metric("Transactions last 5 min", value=len(recent))
 col3.metric(
     "Total amount last 5 min",
     value=f"€{recent['amount'].sum():,.2f}",
 )
-
-col4.metric(
-    "Active risk alerts",
-    value=len(alerts),
-)
+col4.metric("Active risk alerts", value=len(alerts))
 
 st.subheader("Live transaction volume")
 
@@ -131,6 +132,8 @@ if not recent.empty:
     )
 
     st.plotly_chart(fig, use_container_width=True)
+else:
+    st.info("No transactions in the last 5 minutes.")
 
 st.subheader("Risk alerts")
 
@@ -179,11 +182,13 @@ if not recent.empty:
     )
 
     st.dataframe(account_spend, use_container_width=True, hide_index=True)
+else:
+    st.info("No account activity in the last 5 minutes.")
 
 st.subheader("Bronze Delta Lake preview")
 
 st.dataframe(
-    transactions.tail(20)[
+    transactions.tail(20).iloc[::-1][
         [
             "occurred_at",
             "account_id",
@@ -197,3 +202,10 @@ st.dataframe(
     use_container_width=True,
     hide_index=True,
 )
+
+st.caption(
+    f"Auto-refreshing every {REFRESH_SECONDS} seconds. "
+    f"Last updated: {datetime.now():%H:%M:%S}"
+)
+
+refresh_later()

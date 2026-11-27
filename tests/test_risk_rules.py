@@ -79,3 +79,13 @@ def test_old_events_leave_window():
     rules = [alert["rule"] for alert in alerts]
 
     assert "high_velocity_spend" not in rules
+
+def test_cooldown_suppresses_repeat_alerts():
+    engine = RealTimeRiskEngine(amount_limit=500.0, cooldown_seconds=60)
+
+    engine.evaluate(make_event(amount="300.00"))
+    first = engine.evaluate(make_event(amount="300.00"))
+    second = engine.evaluate(make_event(amount="300.00"))
+
+    assert any(alert["rule"] == "high_velocity_spend" for alert in first)
+    assert not any(alert["rule"] == "high_velocity_spend" for alert in second)
